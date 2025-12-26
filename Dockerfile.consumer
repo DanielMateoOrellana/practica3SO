@@ -1,0 +1,23 @@
+FROM alpine:3.20 AS build
+RUN apk add --no-cache build-base
+WORKDIR /src
+COPY . .
+RUN make consumer
+
+FROM alpine:3.20
+WORKDIR /app
+
+RUN adduser -D akl
+COPY --from=build /src/consumer /app/consumer
+RUN chmod +x /app/consumer
+
+# Default environment variables
+ENV BROKER_HOST=broker
+ENV BROKER_PORT=1883
+ENV CLIENT_ID=consumer1
+ENV TOPIC_FILTER=docker/#
+ENV CLEAN_SESSION=0
+
+USER akl
+
+CMD ["/app/consumer"]

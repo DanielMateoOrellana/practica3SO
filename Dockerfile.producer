@@ -1,0 +1,23 @@
+FROM alpine:3.20 AS build
+RUN apk add --no-cache build-base linux-headers
+WORKDIR /src
+COPY . .
+RUN make producer
+
+FROM alpine:3.20
+WORKDIR /app
+
+RUN adduser -D akl
+COPY --from=build /src/producer /app/producer
+RUN chmod +x /app/producer
+
+# Default environment variables
+ENV BROKER_HOST=broker
+ENV BROKER_PORT=1883
+ENV CLIENT_ID=producer1
+ENV INTERVAL_MS=1000
+ENV USE_PARTITION_KEY=0
+
+USER akl
+
+CMD ["/app/producer"]

@@ -1,0 +1,163 @@
+# =============================================================================
+# AKLight - Docker Compose Configuration
+# =============================================================================
+# Deployment:
+#   - 2 Brokers (cluster)
+#   - 2 Producers (sending metrics)
+#   - 1 Consumer (receiving all messages)
+# =============================================================================
+
+services:
+  # ===========================================================================
+  # BROKER CLUSTER (2 brokers)
+  # ===========================================================================
+  
+  broker1:
+    build:
+      context: .
+      dockerfile: Dockerfile.broker
+    container_name: aklight-broker1
+    hostname: broker1
+    user: "0:0"
+    ports:
+      - "1883:1883"
+    environment:
+      - BROKER_ID=broker1
+      - RETENTION_SEC=300
+      - DEFAULT_PARTITIONS=2
+      - PEER_BROKERS=broker2:1884
+    volumes:
+      - broker1_data:/app/data
+    networks:
+      - aklight_net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "1883"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  broker2:
+    build:
+      context: .
+      dockerfile: Dockerfile.broker
+    container_name: aklight-broker2
+    hostname: broker2
+    user: "0:0"
+    ports:
+      - "1884:1884"
+    environment:
+      - BROKER_ID=broker2
+      - RETENTION_SEC=300
+      - DEFAULT_PARTITIONS=2
+      - PEER_BROKERS=broker1:1883
+    volumes:
+      - broker2_data:/app/data
+    command: ["/app/broker", "1884"]
+    networks:
+      - aklight_net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "1884"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # ===========================================================================
+  # PRODUCERS (2 producers sending different metrics)
+  # ===========================================================================
+  
+  producer1:
+    build:
+      context: .
+      dockerfile: Dockerfile.producer
+    container_name: aklight-producer1
+    hostname: producer1
+    environment:
+      - BROKER_HOST=broker1
+      - BROKER_PORT=1883
+      - CLIENT_ID=producer1
+      - INTERVAL_MS=1000
+      - USE_PARTITION_KEY=1
+    depends_on:
+      - broker1
+      - broker2
+    networks:
+      - aklight_net
+    restart: unless-stopped
+    # Grant access to cgroup for proper metrics
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:ro
+    privileged: false
+    read_only: false
+
+  producer2:
+    build:
+      context: .
+      dockerfile: Dockerfile.producer
+    container_name: aklight-producer2
+    hostname: producer2
+    environment:
+      - BROKER_HOST=broker2
+      - BROKER_PORT=1884
+      - CLIENT_ID=producer2
+      - INTERVAL_MS=1500
+      - USE_PARTITION_KEY=0
+    depends_on:
+      - broker1
+      - broker2
+    networks:
+      - aklight_net
+    restart: unless-stopped
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:ro
+    privileged: false
+    read_only: false
+
+  # ===========================================================================
+  # CONSUMER (1 consumer receiving all metrics)
+  # ===========================================================================
+  
+  consumer:
+    build:
+      context: .
+      dockerfile: Dockerfile.consumer
+    container_name: aklight-consumer
+    hostname: consumer
+    environment:
+      - BROKER_HOST=broker1
+      - BROKER_PORT=1883
+      - CLIENT_ID=consumer1
+      # Wildcard subscription: docker/# matches all sub-topics
+      - TOPIC_FILTER=docker/#
+      # Persistent session (0) or non-persistent (1)
+      - CLEAN_SESSION=0
+    depends_on:
+      - broker1
+      - broker2
+      - producer1
+      - producer2
+    networks:
+      - aklight_net
+    restart: unless-stopped
+
+# =============================================================================
+# NETWORKS
+# =============================================================================
+
+networks:
+  aklight_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+
+# =============================================================================
+# VOLUMES (persistent storage for brokers)
+# =============================================================================
+
+volumes:
+  broker1_data:
+    driver: local
+  broker2_data:
+    driver: local

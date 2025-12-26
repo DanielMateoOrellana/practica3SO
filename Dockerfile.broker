@@ -1,0 +1,29 @@
+FROM alpine:3.20 AS build
+RUN apk add --no-cache build-base
+WORKDIR /src
+COPY . .
+RUN make broker
+
+FROM alpine:3.20
+WORKDIR /app
+
+# Install netcat for healthcheck
+RUN apk add --no-cache netcat-openbsd
+
+RUN adduser -D akl && mkdir -p /app/data && chown -R akl:akl /app
+COPY --from=build /src/broker /app/broker
+RUN chmod +x /app/broker
+
+# Default environment variables
+ENV BROKER_ID=broker1
+ENV RETENTION_SEC=300
+ENV DEFAULT_PARTITIONS=2
+ENV PEER_BROKERS=""
+
+EXPOSE 1883
+
+# Run as root to allow writing to /app/data mounted volumes
+# In production, use proper volume permissions
+USER root
+
+CMD ["/app/broker", "1883"]
