@@ -6,10 +6,6 @@
 #include <netdb.h>
 #include <unistd.h>
 
-// ============================================================================
-// METRIC COLLECTION FUNCTIONS
-// ============================================================================
-
 static double read_container_memory_bytes(void) {
     // cgroup v2
     FILE *f = fopen("/sys/fs/cgroup/memory.current", "r");

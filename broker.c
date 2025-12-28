@@ -3,10 +3,6 @@
 #include "utils.h"
 #include <netdb.h>
 
-// ============================================================================
-// DATA STRUCTURES
-// ============================================================================
-
 typedef struct Subscriber {
     int fd;
     char client_id[AKL_MAX_ID];
@@ -32,10 +28,6 @@ typedef struct PeerBroker {
     struct PeerBroker *next;
 } PeerBroker;
 
-// ============================================================================
-// GLOBAL STATE
-// ============================================================================
-
 static pthread_mutex_t g_subs_mu = PTHREAD_MUTEX_INITIALIZER;
 static Subscriber *g_subs = NULL;
 
@@ -54,10 +46,6 @@ static int g_default_partitions = 2;    // default partitions per topic
 static int64_t g_next_id = 1;
 static char g_broker_id[AKL_MAX_ID] = "broker1";
 static int g_broker_port = 1883;
-
-// ============================================================================
-// DIRECTORY & SESSION MANAGEMENT
-// ============================================================================
 
 static void ensure_dirs(void) {
     mkdir(DATA_DIR, 0777);
@@ -114,10 +102,6 @@ static void save_session_last_id(const char *client_id, int64_t last_id) {
     fprintf(f, "%lld\n", (long long)last_id);
     fclose(f);
 }
-
-// ============================================================================
-// PARTITION MANAGEMENT
-// ============================================================================
 
 static TopicPartition* get_or_create_topic(const char *topic_prefix) {
     pthread_mutex_lock(&g_topics_mu);
